@@ -2,7 +2,7 @@
 
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
-import { Stars, useAnimations, useGLTF } from '@react-three/drei';
+import { useAnimations, useGLTF } from '@react-three/drei';
 import { Bloom, ChromaticAberration, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { MathUtils, type Group, type InstancedMesh, type Mesh, type PerspectiveCamera } from 'three';
 import * as THREE from 'three';
@@ -523,11 +523,7 @@ function Moon({ reducedMotion }: { reducedMotion: boolean }) {
             roughness={0.96}
           />
         </mesh>
-        <mesh rotation={[Math.PI / 2.2, 0.2, 0]}>
-          <torusGeometry args={[1.9, 0.008, 4, 96]} />
-          <meshBasicMaterial color="#7c5cff" transparent opacity={0.28} />
-        </mesh>
-        <mesh>
+          <mesh>
           <sphereGeometry args={[1.46, 48, 36]} />
           <shaderMaterial
             vertexShader={atmosphereVertexShader}
@@ -686,10 +682,6 @@ function Astronaut({
       <group ref={astronautBody} position={[0, -0.93, 0]} scale={0.78}>
         <primitive object={gltf.scene} />
       </group>
-      <mesh rotation={[Math.PI / 2.35, 0.18, 0]} position={[0, 0.05, -0.1]}>
-        <torusGeometry args={[1.27, 0.009, 5, 96]} />
-        <meshBasicMaterial color="#8c7aff" transparent opacity={0.42} />
-      </mesh>
       <mesh position={[0.89, 0.55, 0.18]}>
         <sphereGeometry args={[0.045, 12, 12]} />
         <meshBasicMaterial color="#75d9ff" />
@@ -713,6 +705,83 @@ class ModelErrorBoundary extends Component<
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+
+function StarFieldLayer({
+  count,
+  depth,
+  parallax,
+  progress,
+  reducedMotion,
+  seed,
+  colors,
+}: {
+  count: number;
+  depth: number;
+  parallax: number;
+  progress: MutableRefObject<number>;
+  reducedMotion: boolean;
+  seed: number;
+  colors: string[];
+}) {
+  const root = useRef<Group>(null);
+  const mesh = useRef<InstancedMesh>(null);
+  const material = useRef<THREE.MeshBasicMaterial>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const tint = useMemo(() => new THREE.Color(), []);
+  const stars = useMemo(() => Array.from({ length: count }, (_, index) => {
+    const random = (value: number) => {
+      const result = Math.sin(value * 12.9898 + seed * 78.233) * 43758.5453;
+      return result - Math.floor(result);
+    };
+    return {
+      x: (random(index + 1) - 0.5) * 34,
+      y: (random(index + 101) - 0.5) * 22,
+      z: -8 - random(index + 201) * depth,
+      scale: 0.012 + random(index + 301) * 0.032,
+      phase: random(index + 401) * Math.PI * 2,
+      color: colors[index % colors.length],
+    };
+  }), [colors, count, depth, seed]);
+
+  useEffect(() => {
+    const instanced = mesh.current;
+    if (!instanced) return;
+    stars.forEach(({ x, y, z, scale, color }, index) => {
+      dummy.position.set(x, y, z);
+      dummy.scale.setScalar(scale);
+      dummy.updateMatrix();
+      instanced.setMatrixAt(index, dummy.matrix);
+      instanced.setColorAt(index, tint.set(color));
+    });
+    instanced.instanceMatrix.needsUpdate = true;
+    if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
+  }, [dummy, stars, tint]);
+
+  useFrame((state) => {
+    if (!root.current || !mesh.current || !material.current) return;
+    root.current.position.y = -progress.current * parallax;
+    material.current.opacity = reducedMotion ? 0.72 : 0.58;
+    if (reducedMotion) return;
+
+    stars.forEach(({ x, y, z, scale, phase }, index) => {
+      const twinkle = 0.82 + Math.sin(state.clock.elapsedTime * 0.75 + phase) * 0.18;
+      dummy.position.set(x, y, z);
+      dummy.scale.setScalar(scale * twinkle);
+      dummy.updateMatrix();
+      mesh.current?.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group ref={root}>
+      <instancedMesh ref={mesh} args={[undefined, undefined, count]} frustumCulled={false}>
+        <sphereGeometry args={[1, 4, 4]} />
+        <meshBasicMaterial ref={material} vertexColors transparent depthWrite={false} toneMapped={false} />
+      </instancedMesh>
+    </group>
+  );
 }
 
 function StarInstancing({
@@ -801,6 +870,8 @@ function Planet({
   roughnessUrl,
   ring = false,
   clouds = false,
+  tilt = 0,
+  rotationSpeed = 0.025,
   reducedMotion,
 }: {
   position: [number, number, number];
@@ -811,9 +882,12 @@ function Planet({
   roughnessUrl?: string;
   ring?: boolean;
   clouds?: boolean;
+  tilt?: number;
+  rotationSpeed?: number;
   reducedMotion: boolean;
 }) {
   const planet = useRef<Mesh>(null);
+  const planetGroup = useRef<Group>(null);
   const cloudLayer = useRef<Mesh>(null);
   const isMobile = useThree((state) => state.size.width < 700);
   const colorTexture = useLoader(THREE.TextureLoader, textureUrl);
@@ -854,8 +928,9 @@ function Planet({
     return { color: texture, ...createDetailMaps(texture) };
   }, [color, isMobile]);
   useFrame((_, delta) => {
-    if (planet.current && !reducedMotion) planet.current.rotation.y += delta * 0.025;
-    if (cloudLayer.current && !reducedMotion) cloudLayer.current.rotation.y += delta * 0.033;
+    if (planetGroup.current) planetGroup.current.rotation.z = tilt;
+    if (planet.current && !reducedMotion) planet.current.rotation.y += delta * rotationSpeed;
+    if (cloudLayer.current && !reducedMotion) cloudLayer.current.rotation.y += delta * (rotationSpeed * 1.28);
   });
 
   useEffect(() => () => {
@@ -866,7 +941,7 @@ function Planet({
   }, [maps]);
 
   return (
-    <group position={position}>
+    <group ref={planetGroup} position={position}>
       <mesh ref={planet}>
         <sphereGeometry args={[size, 40, 28]} />
         {normalUrl && roughnessUrl ? (
@@ -879,6 +954,7 @@ function Planet({
         ) : (
           <meshStandardMaterial
             map={colorTexture}
+            color={color}
             normalMap={maps.normal}
             bumpMap={maps.bump}
             bumpScale={0.025}
@@ -905,9 +981,7 @@ function Planet({
           blending={THREE.AdditiveBlending}
         />
       </mesh>
-      {ring && (
-        <PlanetRing size={size} />
-      )}
+      {ring && <JupiterRing size={size} />}
     </group>
   );
 }
@@ -959,23 +1033,17 @@ function CloudLayer({ size }: { size: number }) {
   );
 }
 
-function PlanetRing({ size }: { size: number }) {
-  const texture = useLoader(THREE.TextureLoader, '/textures/2k_saturn_ring_alpha.png');
-  useEffect(() => {
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
-  }, [texture]);
-
+function JupiterRing({ size }: { size: number }) {
   return (
-    <mesh rotation={[-Math.PI / 2.35, 0.3, 0]}>
-      <ringGeometry args={[size * 1.3, size * 2.1, 96]} />
+    <mesh rotation={[-Math.PI / 2.75, 0.28, 0]}>
+      <ringGeometry args={[size * 1.34, size * 1.48, 96]} />
       <meshBasicMaterial
-        map={texture}
-        color="#c5eaff"
+        color="#b9a58c"
         transparent
-        opacity={0.7}
+        opacity={0.16}
         side={THREE.DoubleSide}
         depthWrite={false}
+        blending={THREE.AdditiveBlending}
       />
     </mesh>
   );
@@ -1016,6 +1084,22 @@ function ContactBeacon({ isMobile }: { isMobile: boolean }) {
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />
+      </mesh>
+    </group>
+  );
+}
+
+function SunGlow() {
+  return (
+    <group position={[-7, 8, -18]}>
+      <pointLight color="#ffd7a3" intensity={2.4} distance={12} decay={2} />
+      <mesh>
+        <sphereGeometry args={[0.35, 16, 12]} />
+        <meshBasicMaterial color="#ffe5bc" transparent opacity={0.32} toneMapped={false} />
+      </mesh>
+      <mesh scale={2.4}>
+        <sphereGeometry args={[0.35, 16, 12]} />
+        <meshBasicMaterial color="#ffbd70" transparent opacity={0.045} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
   );
@@ -1119,9 +1203,37 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
   return (
     <>
       <CameraPath progress={progress} heroEndProgress={heroEndProgress} reducedMotion={reducedMotion} />
-      <ambientLight intensity={0.34} />
-      <hemisphereLight args={['#becdff', '#111126', 0.3]} />
-      <directionalLight position={[5, 7, 9]} intensity={3.1} color="#e2e8ff" />
+      <ambientLight intensity={0.06} />
+      <hemisphereLight args={['#9eb9e8', '#05060f', 0.12]} />
+      <directionalLight position={[-6, 8, 10]} intensity={3.8} color="#ffd3a6" />
+      <SunGlow />
+      <StarFieldLayer
+        count={isMobile ? 72 : 168}
+        depth={28}
+        parallax={0.16}
+        progress={progress}
+        reducedMotion={reducedMotion}
+        seed={11}
+        colors={['#ffffff', '#cfe5ff', '#ffe4bd']}
+      />
+      <StarFieldLayer
+        count={isMobile ? 48 : 112}
+        depth={42}
+        parallax={0.32}
+        progress={progress}
+        reducedMotion={reducedMotion}
+        seed={23}
+        colors={['#eaf4ff', '#9ecbff', '#fff1d5']}
+      />
+      <StarFieldLayer
+        count={isMobile ? 28 : 72}
+        depth={56}
+        parallax={0.5}
+        progress={progress}
+        reducedMotion={reducedMotion}
+        seed={37}
+        colors={['#ffffff', '#b7d8ff']}
+      />
       <StarInstancing
         velocity={scrollVelocity}
         progress={progress}
@@ -1135,7 +1247,16 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
       <Suspense fallback={null}>
         {loadedAssets.about && <Moon reducedMotion={reducedMotion} />}
         {loadedAssets.skills && (
-          <Planet position={isMobile ? [-1.4, -4.65, -4.8] : [-4.2, -4.65, -4.8]} color="#653e91" textureUrl="/textures/2k_jupiter.webp" size={0.82} reducedMotion={reducedMotion} />
+          <Planet
+            position={isMobile ? [-1.4, -4.65, -4.8] : [-4.2, -4.65, -4.8]}
+            color="#a77d59"
+            textureUrl="/textures/2k_jupiter.webp"
+            size={0.82}
+            ring
+            tilt={-0.16}
+            rotationSpeed={0.012}
+            reducedMotion={reducedMotion}
+          />
         )}
         {loadedAssets.experience && (
           <Planet
@@ -1145,13 +1266,22 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
             normalUrl="/textures/earth-normal.webp"
             roughnessUrl="/textures/earth-roughness.webp"
             size={0.64}
-            ring
             clouds
+            tilt={0.41}
+            rotationSpeed={0.018}
             reducedMotion={reducedMotion}
           />
         )}
         {loadedAssets.projects && !isMobile && (
-          <Planet position={[5.6, -8.65, -22]} color="#b76b55" textureUrl="/textures/2k_jupiter.webp" size={0.48} reducedMotion={reducedMotion} />
+          <Planet
+            position={[5.6, -8.65, -22]}
+            color="#9a5947"
+            textureUrl="/textures/2k_earth_daymap.webp"
+            size={0.48}
+            tilt={-0.28}
+            rotationSpeed={0.009}
+            reducedMotion={reducedMotion}
+          />
         )}
       </Suspense>
       {loadedAssets.hero ? (
