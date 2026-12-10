@@ -54,10 +54,12 @@ export function ContactSection() {
       exit: () => { delete section.dataset.chapterActive; },
     });
     const revealTargets = [heading, layout];
+    const formItems = Array.from(section.querySelectorAll<HTMLElement>('.contact-form > *'));
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let revealTween: gsap.core.Tween | null = null;
     let chapterTrigger: ScrollTrigger | null = null;
     let revealFinished = false;
+    let formRevealTween: gsap.core.Tween | null = null;
 
     const setFinalState = () => {
       if (revealFinished) return;
@@ -98,6 +100,25 @@ export function ContactSection() {
       });
     }
 
+    if (!reducedMotion && !triggerHasPassed && !isAtPageEnd()) {
+      formRevealTween = gsap.fromTo(formItems, {
+        autoAlpha: 0,
+        y: 16,
+      }, {
+        autoAlpha: 1,
+        y: 0,
+        duration: 0.5,
+        ease: 'expo.out',
+        stagger: 0.06,
+        clearProps: 'transform',
+        scrollTrigger: {
+          trigger: layout,
+          start: 'top 80%',
+          once: true,
+        },
+      });
+    }
+
     chapterTrigger = ScrollTrigger.create({
       trigger: section,
       start: 'top top',
@@ -116,6 +137,8 @@ export function ContactSection() {
       ScrollTrigger.removeEventListener('refresh', ensureVisibleAtPageEnd);
       revealTween?.scrollTrigger?.kill();
       revealTween?.kill();
+      formRevealTween?.scrollTrigger?.kill();
+      formRevealTween?.kill();
       chapterTrigger?.kill();
       unregisterLifecycle();
       updateChapterState(false, 0);
