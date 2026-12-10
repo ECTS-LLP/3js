@@ -12,6 +12,8 @@ export default [
       'build',
       'dist',
       'node_modules',
+      'public/draco/**',
+      'next-env.d.ts',
       '.git',
       '.eslintrc.json',
       'src/**',

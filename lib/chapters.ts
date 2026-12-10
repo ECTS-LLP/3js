@@ -18,7 +18,7 @@ export const chapterScrollState = {
   contact: { active: false, progress: 0 },
 };
 
-export type ChapterScrollSnapshot = {
+type ChapterScrollSnapshot = {
   chapterIndex: number;
   chapterProgress: number;
 };
@@ -75,7 +75,7 @@ export function registerChapterLifecycle(id: string, lifecycle: ChapterLifecycle
   };
 }
 
-export const totalChapterScrollLength = chapters.reduce(
+const totalChapterScrollLength = chapters.reduce(
   (total, chapter) => total + chapter.scrollLength,
   0,
 );
