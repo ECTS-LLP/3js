@@ -79,6 +79,29 @@ export function ScrollChoreography({ quickView }: { quickView: boolean }) {
     document.fonts?.ready.then(scheduleRefresh);
 
     media.add('(prefers-reduced-motion: no-preference)', () => {
+      const contact = document.querySelector<HTMLElement>('#contact');
+      if (contact) {
+        gsap.fromTo(
+          contact,
+          { autoAlpha: 0, y: 30, filter: 'blur(6px)' },
+          {
+            autoAlpha: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: 0.85,
+            ease: 'expo.out',
+            clearProps: 'transform,filter',
+            scrollTrigger: {
+              trigger: contact,
+              start: 'top 84%',
+              toggleActions: 'play reverse play reverse',
+              invalidateOnRefresh: true,
+              refreshPriority: chapterRefreshPriority('contact'),
+            },
+          },
+        );
+      }
+
       const about = document.querySelector<HTMLElement>('#about');
       if (space && about) {
         gsap.to('.hero-name-char', {
