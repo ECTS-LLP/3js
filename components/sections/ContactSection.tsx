@@ -28,20 +28,6 @@ const socialLinks = [
   { label: 'X', href: 'https://x.com/_aarnavthakur_', icon: Twitter },
 ];
 
-const revealGroups = [
-  { selector: '.contact-heading h2', blur: true },
-  { selector: '.contact-heading .section-description', blur: true },
-  { selector: '.contact-direct h3', blur: true },
-  { selector: '.contact-direct > p', blur: true },
-  { selector: '.contact-talk-button', blur: false },
-  { selector: '.contact-email-row', blur: false },
-  { selector: '.contact-social-links', blur: false },
-  { selector: '.contact-direct .resume-link', blur: false },
-  { selector: '.contact-form label > span', blur: true },
-  { selector: '.contact-form input, .contact-form textarea', blur: false },
-  { selector: '.contact-form .button', blur: false },
-];
-
 const REVEAL_SAFETY_SECONDS = 1.5;
 const FOCUS_AFTER_SCROLL_MS = 1100;
 
@@ -72,9 +58,10 @@ export function ContactSection({ quickView }: { quickView: boolean }) {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const contactState = chapterScrollState.contact;
-    const revealItems = revealGroups.flatMap(({ selector, blur }) =>
-      Array.from(section.querySelectorAll<HTMLElement>(selector), (element) => ({ element, blur })),
-    );
+    const revealItems = Array.from(section.querySelectorAll<HTMLElement>('[data-reveal]'), (element) => ({
+      element,
+      blur: element.dataset.reveal === 'blur',
+    }));
     const revealElements = revealItems.map(({ element }) => element);
     const unregisterLifecycle = registerChapterLifecycle('contact', {
       enter: () => { section.dataset.chapterActive = 'true'; },
@@ -255,20 +242,25 @@ export function ContactSection({ quickView }: { quickView: boolean }) {
         chapterId="contact"
         className="contact-heading"
         eyebrow="EXPANSION"
-        title={<>What's <span>next?</span></>}
+        title={
+          <>
+            <span className="contact-word" data-reveal="blur">What's</span>{' '}
+            <span className="contact-word contact-accent" data-reveal="blur">next?</span>
+          </>
+        }
         description="Open to SDE-1 roles in Delhi NCR (Noida, Gurgaon) or remote."
       />
-      <div className="contact-layout">
-        <span className="contact-glow" aria-hidden="true" />
+      <div className="contact-layout" data-reveal="fade">
+        <span className="contact-glow" data-glow aria-hidden="true" />
         <div className="contact-direct">
           <span className="contact-icon"><Mail size={21} aria-hidden="true" /></span>
           <h3>Let's make what's next.</h3>
           <p>For an opportunity, a collaboration, or a thoughtful hello.</p>
-          <a className="button button-primary magnetic-button contact-talk-button" href="#contact-form" onClick={focusContactForm}>
+          <a className="button button-primary magnetic-button contact-talk-button" data-reveal="fade" href="#contact-form" onClick={focusContactForm}>
             <span>Let's talk</span> <ArrowUpRight size={16} aria-hidden="true" />
           </a>
           {contactEmail ? (
-            <div className="contact-email-row">
+            <div className="contact-email-row" data-reveal="fade">
               <a className="text-link contact-email" href={`mailto:${contactEmail}`}>{contactEmail}</a>
               <button className="contact-copy-button" type="button" onClick={copyEmail}>
                 {copyStatus === 'copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
@@ -281,38 +273,38 @@ export function ContactSection({ quickView }: { quickView: boolean }) {
           ) : process.env.NODE_ENV === 'development' ? (
             <p className="muted-copy">Set <code>NEXT_PUBLIC_CONTACT_EMAIL</code> to show a direct email.</p>
           ) : null}
-          <div className="social-links contact-social-links" role="group" aria-label="Social profiles">
+          <div className="social-links contact-social-links" data-reveal="fade" role="group" aria-label="Social profiles">
             {socialLinks.map(({ label, href, icon: Icon }) => (
               <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label}>
                 <Icon size={18} aria-hidden="true" />
               </a>
             ))}
           </div>
-          <a className="resume-link" href="/resume.pdf" download>
+          <a className="resume-link" data-reveal="fade" href="/resume.pdf" download>
             Download resume <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </div>
         <form id="contact-form" ref={formRef} className="contact-form" onSubmit={handleSubmit}>
           <label>
-            <span>Your name</span>
-            <input name="name" autoComplete="name" required maxLength={100} />
+            <span data-reveal="blur">Your name</span>
+            <input name="name" autoComplete="name" required maxLength={100} data-reveal="fade" />
           </label>
           <label>
-            <span>Email address</span>
-            <input name="email" type="email" autoComplete="email" required maxLength={254} />
+            <span data-reveal="blur">Email address</span>
+            <input name="email" type="email" autoComplete="email" required maxLength={254} data-reveal="fade" />
           </label>
           <label>
-            <span>Subject</span>
-            <input name="subject" required maxLength={160} />
+            <span data-reveal="blur">Subject</span>
+            <input name="subject" required maxLength={160} data-reveal="fade" />
           </label>
           <label className="contact-message-field">
-            <span>Message</span>
-            <textarea name="message" rows={5} required maxLength={4000} />
+            <span data-reveal="blur">Message</span>
+            <textarea name="message" rows={5} required maxLength={4000} data-reveal="fade" />
           </label>
           <label className="honeypot" aria-hidden="true">
             <span>Leave this field empty</span><input name="company" tabIndex={-1} autoComplete="off" />
           </label>
-          <button className="button button-primary magnetic-button" type="submit" disabled={status === 'sending'}>
+          <button className="button button-primary magnetic-button" data-reveal="fade" type="submit" disabled={status === 'sending'}>
             {status === 'sending' ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />}
             {status === 'sending' ? 'Sending…' : 'Send message'}
           </button>

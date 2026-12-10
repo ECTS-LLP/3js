@@ -1058,7 +1058,8 @@ html[data-portfolio-view='space']:not([data-intro-complete='true']) .journey { o
 }
 .contact-heading { max-width: 860px; margin-bottom: clamp(24px, 4vh, 42px); }
 .contact-heading h2 { font-size: clamp(46px, 8vw, 92px); letter-spacing: -.065em; }
-.contact-heading h2 span {
+.contact-word { display: inline-block; }
+.contact-heading h2 .contact-accent {
   color: transparent;
   -webkit-text-stroke: 1px rgba(198, 187, 255, .9);
 }
