@@ -79,7 +79,7 @@ export function ProjectsSection() {
                     width={920}
                     height={520}
                     className="project-image"
-                    sizes="(max-width: 1023px) min(70vw, 480px), 42vw"
+                    sizes="(max-width: 1023px) min(80vw, 440px), 42vw"
                   />
                 ) : (
                   <div className="project-orbit-art" aria-hidden="true">
