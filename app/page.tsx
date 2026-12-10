@@ -5,6 +5,9 @@ const personStructuredData = {
   '@type': 'Person',
   name: 'Aarnav Anand',
   url: 'https://aarnavanand.dev',
+  image: 'https://aarnavanand.dev/aarnav-anand.webp',
+  description:
+    'Full stack developer and software engineer building reliable web products with Next.js, React, TypeScript, and practical backend architecture.',
   jobTitle: 'Full Stack Developer',
   sameAs: [
     'https://github.com/Aarnavanand',
