@@ -21,15 +21,6 @@ import {
 gsap.registerPlugin(ScrollTrigger);
 
 const power3InOut = gsap.parseEase('power3.inOut');
-const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-const contactChapterIndex = chapters.findIndex(({ id }) => id === 'contact');
-if (contactChapterIndex < 0) throw new Error('The contact chapter is missing from the chapter registry.');
-const CONTACT_ZONE_START = chapterToTimelineProgress(contactChapterIndex, 0);
-const CONTACT_WAVE_PROGRESS = 0.6;
-const CONTACT_PLANET_POSITION: [number, number, number] = [6.4, -1.8, -16];
-const WARP_PULSE_PEAK = 0.6;
-const WARP_PULSE_DURATION = 0.6;
 const heroChapterIndex = chapters.findIndex(({ id }) => id === 'hero');
 if (heroChapterIndex < 0) throw new Error('The hero chapter is missing from the chapter registry.');
 
@@ -626,6 +617,7 @@ function Astronaut({
   const astronautBody = useRef<Group>(null);
   const orientation = useRef(new THREE.Vector2());
   const hasOrientation = useRef(false);
+  const wavePlayed = useRef(false);
   const gltf = useGLTF('/models/astronaut-quaternius.glb', '/draco/');
   const { actions } = useAnimations(gltf.animations, astronautBody);
   const isMobile = useThree((state) => state.size.width < 700);
@@ -648,19 +640,16 @@ function Astronaut({
     if (!root.current || reducedMotion) return;
     const heroTransition = MathUtils.clamp(progress.current / heroEndProgress.current, 0, 1);
     const contactProgress = MathUtils.clamp(chapterScrollState.contact.progress, 0, 1);
-    const contactZone = MathUtils.clamp((progress.current - CONTACT_ZONE_START) / 0.02, 0, 1);
-    const contactArrival = easeOutCubic(MathUtils.clamp((contactProgress - 0.25) / 0.35, 0, 1));
-    const contactDrift = (1 - contactArrival) * contactZone;
-    if (contactProgress >= CONTACT_WAVE_PROGRESS && !chapterScrollState.contact.waved) {
+    if (chapterScrollState.contact.active && !wavePlayed.current) {
       const waveAction = actions['CharacterArmature|Wave'];
       if (waveAction) {
         waveAction.reset();
         waveAction.setLoop(THREE.LoopOnce, 1);
-        waveAction.clampWhenFinished = true;
         waveAction.fadeIn(0.2).play();
+        wavePlayed.current = true;
       }
-      chapterScrollState.contact.waved = true;
     }
+    const contactReturn = power3InOut(contactProgress);
     const rotationLimit = 12 * Math.PI / 180;
     const mobileSway = Math.sin(state.clock.elapsedTime * 0.32) * 0.035;
     const targetYaw = isMobile
@@ -671,9 +660,9 @@ function Astronaut({
       : -pointer.current.y * rotationLimit;
 
     root.current.position.set(
-      (isMobile ? 1.2 : 2.8) + (isMobile ? 0 : pointer.current.x * 0.08) + heroTransition * 1.35 - contactArrival * (isMobile ? 0.35 : 0.65) + contactDrift * 2.6,
-      0.2 - progress.current * 7.5 + Math.sin(state.clock.elapsedTime * 0.55) * 0.12 + heroTransition * 2.3 - contactArrival * (isMobile ? 1.2 : 1.6) + contactDrift * 1.8,
-      -heroTransition * 2.2 + contactArrival * 0.6 - contactDrift * 0.6,
+      (isMobile ? 1.2 : 2.8) + (isMobile ? 0 : pointer.current.x * 0.08) + heroTransition * 1.35 - contactReturn * (isMobile ? 0.35 : 0.65),
+      0.2 - progress.current * 7.5 + Math.sin(state.clock.elapsedTime * 0.55) * 0.12 + heroTransition * 2.3 - contactReturn * (isMobile ? 1.2 : 1.6),
+      -heroTransition * 2.2 + contactReturn * 0.6,
     );
     root.current.scale.setScalar(1 - heroTransition * 0.24);
     root.current.rotation.y = MathUtils.lerp(root.current.rotation.y, MathUtils.clamp(targetYaw, -rotationLimit, rotationLimit), 0.025);
@@ -681,7 +670,7 @@ function Astronaut({
     if (astronautBody.current) {
       astronautBody.current.rotation.y = MathUtils.lerp(
         astronautBody.current.rotation.y,
-        heroTransition * 0.55 - contactDrift * 0.45,
+        heroTransition * 0.55,
         0.025,
       );
     }
@@ -723,13 +712,11 @@ class ModelErrorBoundary extends Component<
 
 function StarInstancing({
   velocity,
-  warpPulse,
   progress,
   heroEndProgress,
   reducedMotion,
 }: {
   velocity: MutableRefObject<number>;
-  warpPulse: MutableRefObject<number>;
   progress: MutableRefObject<number>;
   heroEndProgress: MutableRefObject<number>;
   reducedMotion: boolean;
@@ -770,7 +757,7 @@ function StarInstancing({
       : power3InOut(MathUtils.clamp(chapterScrollState.contact.progress, 0, 1)) * 0.12;
     mesh.current.scale.x = 1 + contactExpansion;
     mesh.current.scale.y = 1 + contactExpansion;
-    mesh.current.scale.z = 1 + velocity.current * 2.4 + warp * 2.5 + warpPulse.current;
+    mesh.current.scale.z = 1 + velocity.current * 2.4 + warp * 2.5;
   });
 
   return (
@@ -778,40 +765,6 @@ function StarInstancing({
       <sphereGeometry args={[1, 4, 4]} />
       <meshBasicMaterial color="#d9e7ff" />
     </instancedMesh>
-  );
-}
-
-function ContactPlanet({ reducedMotion }: { reducedMotion: boolean }) {
-  const group = useRef<Group>(null);
-  const atmosphere = useRef<THREE.ShaderMaterial>(null);
-
-  useFrame(() => {
-    if (!group.current || !atmosphere.current) return;
-    const approach = reducedMotion ? 1 : power3InOut(MathUtils.clamp(chapterScrollState.contact.progress, 0, 1));
-    group.current.scale.setScalar(0.6 + approach * 0.4);
-    atmosphere.current.uniforms.uOpacity.value = 0.4 + approach * 0.6;
-  });
-
-  return (
-    <group ref={group} position={CONTACT_PLANET_POSITION}>
-      <mesh>
-        <sphereGeometry args={[1, 40, 28]} />
-        <meshStandardMaterial color="#2b4f86" roughness={0.82} metalness={0.02} />
-      </mesh>
-      <mesh scale={1.06}>
-        <sphereGeometry args={[1, 40, 28]} />
-        <shaderMaterial
-          ref={atmosphere}
-          vertexShader={atmosphereVertexShader}
-          fragmentShader={atmosphereFragmentShader}
-          uniforms={{ uColor: { value: new THREE.Color('#7c9cff') }, uOpacity: { value: 0.4 } }}
-          transparent
-          depthWrite={false}
-          side={THREE.BackSide}
-          blending={THREE.AdditiveBlending}
-        />
-      </mesh>
-    </group>
   );
 }
 
@@ -1079,11 +1032,7 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const warpPulse = useRef(0);
-  const warpPulseStart = useRef<number | null>(null);
-  const warpArmed = useRef(false);
-
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     if (reducedMotion || isMobile) {
       targetVelocity.current = 0;
       scrollVelocity.current = 0;
@@ -1092,26 +1041,9 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
       scrollVelocity.current = MathUtils.damp(scrollVelocity.current, targetVelocity.current, 6, delta);
     }
 
-    const contactProgress = chapterScrollState.contact.progress;
-    if (contactProgress > 0 && contactProgress < 0.999) warpArmed.current = true;
-    if (!reducedMotion && warpArmed.current && contactProgress >= 0.999 && !chapterScrollState.contact.warped) {
-      chapterScrollState.contact.warped = true;
-      warpArmed.current = false;
-      warpPulseStart.current = state.clock.elapsedTime;
-    }
-    if (warpPulseStart.current !== null) {
-      const half = WARP_PULSE_DURATION / 2;
-      const elapsed = state.clock.elapsedTime - warpPulseStart.current;
-      if (elapsed >= WARP_PULSE_DURATION) {
-        warpPulseStart.current = null;
-        warpPulse.current = 0;
-      } else if (elapsed < half) {
-        warpPulse.current = WARP_PULSE_PEAK * easeOutExpo(elapsed / half);
-      } else {
-        warpPulse.current = WARP_PULSE_PEAK * (1 - power3InOut((elapsed - half) / half));
-      }
-    }
-    const finalWarp = warpPulse.current / WARP_PULSE_PEAK;
+    const finalWarp = reducedMotion
+      ? 0
+      : power3InOut(MathUtils.clamp((chapterScrollState.contact.progress - 0.9) / 0.1, 0, 1));
     aberrationOffset.set(
       scrollVelocity.current * 0.0011 + introMotion.chromatic * 0.006 + finalWarp * 0.00055,
       -scrollVelocity.current * 0.0007 - introMotion.chromatic * 0.004 - finalWarp * 0.00035,
@@ -1128,7 +1060,6 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
       <directionalLight position={[5, 7, 9]} intensity={3.1} color="#e2e8ff" />
       <StarInstancing
         velocity={scrollVelocity}
-        warpPulse={warpPulse}
         progress={progress}
         heroEndProgress={heroEndProgress}
         reducedMotion={reducedMotion}
@@ -1158,7 +1089,6 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
           <Planet position={[5.6, -8.65, -22]} color="#b76b55" textureUrl="/textures/2k_jupiter.webp" size={0.48} reducedMotion={reducedMotion} />
         )}
       </Suspense>
-      {!isMobile && <ContactPlanet reducedMotion={reducedMotion} />}
       {loadedAssets.hero ? (
         <ModelErrorBoundary fallback={<ProceduralAstronaut pointer={pointer} progress={progress} reducedMotion={reducedMotion} />}>
           <Suspense fallback={<ProceduralAstronaut pointer={pointer} progress={progress} reducedMotion={reducedMotion} />}>
