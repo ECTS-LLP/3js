@@ -330,7 +330,7 @@ export function AboutSection({ quickView }: { quickView: boolean }) {
             width={560}
             height={640}
             className="profile-photo"
-            sizes="(max-width: 760px) 36vw, 360px"
+            sizes="(max-width: 760px) 36vw, (max-width: 1400px) 30vw, 560px"
           />
           <figcaption className="profile-caption">AARNAV ANAND · EARTH, INDIA</figcaption>
         </figure>
