@@ -94,7 +94,7 @@ function CameraPath({
     [isMobile],
   );
   const contactCameraPosition = useMemo(
-    () => new THREE.Vector3(isMobile ? 0.3 : 0.5, -7, 5.2),
+    () => new THREE.Vector3(isMobile ? 0.4 : 1.4, -7.1, isMobile ? 2.2 : 0.5),
     [isMobile],
   );
   const contactCameraTarget = useMemo(
@@ -987,7 +987,7 @@ function ContactBeacon({ isMobile }: { isMobile: boolean }) {
     uColor: { value: new THREE.Color('#a5a2ff') },
     uOpacity: { value: 0.4 },
   }), []);
-  const position: [number, number, number] = isMobile ? [-1.6, -8.2, -8] : [-3.2, -8.4, -9];
+  const position: [number, number, number] = isMobile ? [-1.6, -8.2, -8] : [-5.8, -8.4, -9];
 
   useFrame(() => {
     const group = root.current;
