@@ -121,7 +121,7 @@ function PortfolioShell({
             case 'skills': return <SkillsSection key={id} quickView={quickView} />;
             case 'projects': return <ProjectsSection key={id} />;
             case 'experience': return <ExperienceSection key={id} quickView={quickView} />;
-            case 'contact': return <ContactSection key={id} />;
+            case 'contact': return <ContactSection key={id} quickView={quickView} />;
             default: return null;
           }
         })}
@@ -138,6 +138,7 @@ function PortfolioShell({
           href="#home"
           onClick={(event) => {
             event.preventDefault();
+            window.dispatchEvent(new Event('contact:visit-reset'));
             scrollToTop();
           }}
         >

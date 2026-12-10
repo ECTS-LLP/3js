@@ -15,7 +15,7 @@ export type ChapterLifecycle = {
 export const chapterScrollState = {
   about: { active: false, progress: 0 },
   skills: { active: false, progress: 0 },
-  contact: { active: false, progress: 0 },
+  contact: { active: false, progress: 0, warp: 0, waved: false, warped: false },
 };
 
 type ChapterScrollSnapshot = {
@@ -47,6 +47,12 @@ export function setChapterScroll(chapterIndex: number, chapterProgress: number) 
 
   chapterScrollSnapshot = nextSnapshot;
   chapterScrollListeners.forEach((listener) => listener());
+}
+
+export function resetContactVisit() {
+  chapterScrollState.contact.warp = 0;
+  chapterScrollState.contact.waved = false;
+  chapterScrollState.contact.warped = false;
 }
 
 const chapterLifecycles = new Map<string, ChapterLifecycle>();

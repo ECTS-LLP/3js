@@ -8,6 +8,7 @@ import {
   chapterRefreshPriority,
   chapterScrollState,
   chapters,
+  resetContactVisit,
   setChapterScroll,
   registerChapterLifecycle,
 } from '@/lib/chapters';
@@ -27,123 +28,179 @@ const socialLinks = [
   { label: 'X', href: 'https://x.com/_aarnavthakur_', icon: Twitter },
 ];
 
-export function ContactSection() {
+const revealGroups = [
+  { selector: '.contact-heading h2', blur: true },
+  { selector: '.contact-heading .section-description', blur: true },
+  { selector: '.contact-direct h3', blur: true },
+  { selector: '.contact-direct > p', blur: true },
+  { selector: '.contact-talk-button', blur: false },
+  { selector: '.contact-email-row', blur: false },
+  { selector: '.contact-social-links', blur: false },
+  { selector: '.contact-direct .resume-link', blur: false },
+  { selector: '.contact-form label > span', blur: true },
+  { selector: '.contact-form input, .contact-form textarea', blur: false },
+  { selector: '.contact-form .button', blur: false },
+];
+
+const REVEAL_SAFETY_SECONDS = 1.5;
+const FOCUS_AFTER_SCROLL_MS = 1100;
+
+export function ContactSection({ quickView }: { quickView: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const focusTimer = useRef<number | undefined>(undefined);
+  const [visitKey, setVisitKey] = useState(0);
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
 
   useEffect(() => {
-    const section = sectionRef.current;
-    if (!section) return;
-
-    const heading = section.querySelector<HTMLElement>('.contact-heading');
-    const layout = section.querySelector<HTMLElement>('.contact-layout');
-    if (!heading || !layout) return;
-
-    const updateChapterState = (active: boolean, progress: number) => {
-      chapterScrollState.contact.active = active;
-      chapterScrollState.contact.progress = progress;
-      if (active) setChapterScroll(contactChapterIndex, progress);
-      if (active) section.dataset.chapterActive = 'true';
-      else delete section.dataset.chapterActive;
+    const restartVisit = () => {
+      resetContactVisit();
+      setVisitKey((key) => key + 1);
     };
+    window.addEventListener('contact:visit-reset', restartVisit);
+    return () => window.removeEventListener('contact:visit-reset', restartVisit);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(focusTimer.current), []);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    const glow = section?.querySelector<HTMLElement>('.contact-glow');
+    if (!section || !glow || quickView) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const contactState = chapterScrollState.contact;
+    const revealItems = revealGroups.flatMap(({ selector, blur }) =>
+      Array.from(section.querySelectorAll<HTMLElement>(selector), (element) => ({ element, blur })),
+    );
+    const revealElements = revealItems.map(({ element }) => element);
     const unregisterLifecycle = registerChapterLifecycle('contact', {
       enter: () => { section.dataset.chapterActive = 'true'; },
       exit: () => { delete section.dataset.chapterActive; },
     });
-    const revealTargets = [heading, layout];
-    const formItems = Array.from(section.querySelectorAll<HTMLElement>('.contact-form > *'));
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let revealTween: gsap.core.Tween | null = null;
-    let chapterTrigger: ScrollTrigger | null = null;
-    let revealFinished = false;
-    let formRevealTween: gsap.core.Tween | null = null;
 
-    const setFinalState = () => {
+    let revealStarted = false;
+    let revealFinished = false;
+    let revealTimeline: gsap.core.Timeline | undefined;
+    let glowTween: gsap.core.Tween | undefined;
+    let revealTrigger: ScrollTrigger | undefined;
+    let chapterTrigger: ScrollTrigger | undefined;
+    let safetyTimer: gsap.core.Tween | undefined;
+    let warpTimeline: gsap.core.Timeline | undefined;
+
+    const finishReveal = () => {
       if (revealFinished) return;
       revealFinished = true;
-      revealTween?.scrollTrigger?.kill();
-      revealTween?.kill();
-      gsap.set(revealTargets, { clearProps: 'all', autoAlpha: 1 });
+      revealStarted = true;
+      revealTimeline?.kill();
+      glowTween?.kill();
+      revealTrigger?.kill();
+      safetyTimer?.kill();
+      gsap.set(revealElements, { clearProps: 'opacity,visibility,filter,transform' });
+      if (!reducedMotion) gsap.set(glow, { opacity: 0.5, scale: 1 });
+    };
+    const startReveal = () => {
+      if (revealStarted) return;
+      revealStarted = true;
+      revealTimeline?.play();
+      glowTween?.play();
+      safetyTimer = gsap.delayedCall(REVEAL_SAFETY_SECONDS, finishReveal);
     };
     const isAtPageEnd = () => window.scrollY >= ScrollTrigger.maxScroll(window) - 4;
     const ensureVisibleAtPageEnd = () => {
-      if (isAtPageEnd()) setFinalState();
+      if (isAtPageEnd()) finishReveal();
     };
-    const triggerHasPassed = section.getBoundingClientRect().top <= window.innerHeight * 0.85;
+    const triggerWarp = () => {
+      if (reducedMotion || contactState.warped) return;
+      contactState.warped = true;
+      warpTimeline?.kill();
+      warpTimeline = gsap.timeline()
+        .to(contactState, { warp: 0.6, duration: 0.3, ease: 'expo.out' })
+        .to(contactState, { warp: 0, duration: 0.3, ease: 'power3.inOut' });
+    };
+    const updateChapterState = (active: boolean, progress: number) => {
+      contactState.active = active;
+      contactState.progress = progress;
+      if (!active) {
+        delete section.dataset.chapterActive;
+        return;
+      }
+      section.dataset.chapterActive = 'true';
+      setChapterScroll(contactChapterIndex, progress);
+      if (progress >= 0.6) startReveal();
+      if (progress >= 1) triggerWarp();
+    };
+    const arrivedMidOrAtEnd = section.getBoundingClientRect().top <= window.innerHeight * 0.85 || isAtPageEnd();
 
-    if (reducedMotion || triggerHasPassed || isAtPageEnd()) {
-      setFinalState();
-    } else {
-      revealTween = gsap.fromTo(revealTargets, {
-        autoAlpha: 0,
-        y: 24,
-      }, {
-        autoAlpha: 1,
-        y: 0,
-        duration: 0.6,
-        ease: 'expo.out',
-        stagger: 0.06,
-        onComplete: () => {
-          revealFinished = true;
-          gsap.set(revealTargets, { clearProps: 'all', autoAlpha: 1 });
-        },
-        scrollTrigger: {
+    const setup = gsap.context(() => {
+      revealTimeline = gsap.timeline({ paused: true, onComplete: finishReveal });
+      if (reducedMotion) {
+        revealTimeline.fromTo(revealElements, { opacity: 0 }, { opacity: 1, duration: 0.4, ease: 'none' });
+      } else {
+        revealItems.forEach(({ element, blur }, index) => {
+          revealTimeline?.fromTo(
+            element,
+            blur ? { autoAlpha: 0, y: 20, filter: 'blur(8px)' } : { autoAlpha: 0, y: 20 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              ...(blur ? { filter: 'blur(0px)' } : {}),
+              duration: 0.7,
+              ease: 'expo.out',
+              clearProps: 'filter,transform',
+            },
+            index * 0.06,
+          );
+        });
+        glowTween = gsap.fromTo(
+          glow,
+          { opacity: 0, scale: 0.96 },
+          { opacity: 0.5, scale: 1, duration: 0.9, ease: 'expo.out', paused: true },
+        );
+      }
+
+      if (arrivedMidOrAtEnd) {
+        contactState.warped = true;
+        finishReveal();
+      } else {
+        revealTrigger = ScrollTrigger.create({
           trigger: section,
           start: 'top 85%',
-          toggleActions: 'play none none none',
           once: true,
+          onEnter: startReveal,
           onRefresh: ensureVisibleAtPageEnd,
-        },
-      });
-    }
+        });
+      }
 
-    if (!reducedMotion && !triggerHasPassed && !isAtPageEnd()) {
-      formRevealTween = gsap.fromTo(formItems, {
-        autoAlpha: 0,
-        y: 16,
-      }, {
-        autoAlpha: 1,
-        y: 0,
-        duration: 0.5,
-        ease: 'expo.out',
-        stagger: 0.06,
-        clearProps: 'transform',
-        scrollTrigger: {
-          trigger: layout,
-          start: 'top 80%',
-          once: true,
-        },
+      chapterTrigger = ScrollTrigger.create({
+        trigger: section,
+        start: 'top bottom',
+        end: 'bottom bottom',
+        refreshPriority: chapterRefreshPriority('contact'),
+        onToggle: (self) => updateChapterState(self.isActive || self.progress >= 1, self.progress),
+        onUpdate: (self) => updateChapterState(self.isActive || self.progress >= 1, self.progress),
+        onLeave: () => updateChapterState(true, 1),
+        onLeaveBack: () => setChapterScroll(contactChapterIndex - 1, 1),
       });
-    }
+    }, section);
 
-    chapterTrigger = ScrollTrigger.create({
-      trigger: section,
-      start: 'top top',
-      end: 'bottom top',
-      refreshPriority: chapterRefreshPriority('contact'),
-      onToggle: (self) => updateChapterState(self.isActive, self.progress),
-      onUpdate: (self) => updateChapterState(self.isActive, self.progress),
-      onLeave: () => setChapterScroll(contactChapterIndex, 1),
-      onLeaveBack: () => setChapterScroll(contactChapterIndex - 1, 1),
-    });
     window.addEventListener('scroll', ensureVisibleAtPageEnd, { passive: true });
     ScrollTrigger.addEventListener('refresh', ensureVisibleAtPageEnd);
 
     return () => {
       window.removeEventListener('scroll', ensureVisibleAtPageEnd);
       ScrollTrigger.removeEventListener('refresh', ensureVisibleAtPageEnd);
-      revealTween?.scrollTrigger?.kill();
-      revealTween?.kill();
-      formRevealTween?.scrollTrigger?.kill();
-      formRevealTween?.kill();
+      setup.revert();
       chapterTrigger?.kill();
+      safetyTimer?.kill();
+      warpTimeline?.kill();
       unregisterLifecycle();
+      contactState.warp = 0;
       updateChapterState(false, 0);
     };
-  }, []);
+  }, [quickView, visitKey]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -186,7 +243,10 @@ export function ContactSection() {
   function focusContactForm(event: ReactMouseEvent<HTMLAnchorElement>) {
     event.preventDefault();
     scrollToSection('contact-form');
-    formRef.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus({ preventScroll: true });
+    window.clearTimeout(focusTimer.current);
+    focusTimer.current = window.setTimeout(() => {
+      formRef.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus({ preventScroll: true });
+    }, FOCUS_AFTER_SCROLL_MS);
   }
 
   return (
@@ -199,6 +259,7 @@ export function ContactSection() {
         description="Open to SDE-1 roles in Delhi NCR (Noida, Gurgaon) or remote."
       />
       <div className="contact-layout">
+        <span className="contact-glow" aria-hidden="true" />
         <div className="contact-direct">
           <span className="contact-icon"><Mail size={21} aria-hidden="true" /></span>
           <h3>Let's make what's next.</h3>
@@ -251,7 +312,7 @@ export function ContactSection() {
           <label className="honeypot" aria-hidden="true">
             <span>Leave this field empty</span><input name="company" tabIndex={-1} autoComplete="off" />
           </label>
-          <button className="button button-primary" type="submit" disabled={status === 'sending'}>
+          <button className="button button-primary magnetic-button" type="submit" disabled={status === 'sending'}>
             {status === 'sending' ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />}
             {status === 'sending' ? 'Sending…' : 'Send message'}
           </button>

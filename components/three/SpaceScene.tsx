@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { Stars, useAnimations, useGLTF } from '@react-three/drei';
 import { Bloom, ChromaticAberration, EffectComposer, Vignette } from '@react-three/postprocessing';
@@ -21,6 +21,7 @@ import {
 gsap.registerPlugin(ScrollTrigger);
 
 const power3InOut = gsap.parseEase('power3.inOut');
+const power3Out = gsap.parseEase('power3.out');
 const heroChapterIndex = chapters.findIndex(({ id }) => id === 'hero');
 if (heroChapterIndex < 0) throw new Error('The hero chapter is missing from the chapter registry.');
 
@@ -93,11 +94,11 @@ function CameraPath({
     [isMobile],
   );
   const contactCameraPosition = useMemo(
-    () => new THREE.Vector3(isMobile ? 0.3 : 0.8, -7, 6.6),
+    () => new THREE.Vector3(isMobile ? 0.3 : 0.5, -7, 5.2),
     [isMobile],
   );
   const contactCameraTarget = useMemo(
-    () => new THREE.Vector3(isMobile ? 1.1 : 2.8, -6.8, -1),
+    () => new THREE.Vector3(isMobile ? 1.1 : 1.6, -7.2, -3.4),
     [isMobile],
   );
 
@@ -617,7 +618,7 @@ function Astronaut({
   const astronautBody = useRef<Group>(null);
   const orientation = useRef(new THREE.Vector2());
   const hasOrientation = useRef(false);
-  const wavePlayed = useRef(false);
+  const contactEntry = useRef(0);
   const gltf = useGLTF('/models/astronaut-quaternius.glb', '/draco/');
   const { actions } = useAnimations(gltf.animations, astronautBody);
   const isMobile = useThree((state) => state.size.width < 700);
@@ -636,20 +637,23 @@ function Astronaut({
     return () => window.removeEventListener('deviceorientation', onDeviceOrientation);
   }, [isMobile, reducedMotion]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     if (!root.current || reducedMotion) return;
     const heroTransition = MathUtils.clamp(progress.current / heroEndProgress.current, 0, 1);
+    const contactActive = chapterScrollState.contact.active;
     const contactProgress = MathUtils.clamp(chapterScrollState.contact.progress, 0, 1);
-    if (chapterScrollState.contact.active && !wavePlayed.current) {
+    const contactArrival = contactActive ? power3Out(MathUtils.clamp((contactProgress - 0.25) / 0.35, 0, 1)) : 0;
+    contactEntry.current = MathUtils.damp(contactEntry.current, contactActive ? 1 - contactArrival : 0, 3.2, delta);
+    if (contactActive && contactArrival >= 1 && !chapterScrollState.contact.waved) {
       const waveAction = actions['CharacterArmature|Wave'];
       if (waveAction) {
         waveAction.reset();
         waveAction.setLoop(THREE.LoopOnce, 1);
         waveAction.fadeIn(0.2).play();
-        wavePlayed.current = true;
+        chapterScrollState.contact.waved = true;
       }
     }
-    const contactReturn = power3InOut(contactProgress);
+    const contactReturn = contactArrival;
     const rotationLimit = 12 * Math.PI / 180;
     const mobileSway = Math.sin(state.clock.elapsedTime * 0.32) * 0.035;
     const targetYaw = isMobile
@@ -659,10 +663,11 @@ function Astronaut({
       ? (hasOrientation.current ? orientation.current.y * rotationLimit : Math.sin(state.clock.elapsedTime * 0.24) * 0.025)
       : -pointer.current.y * rotationLimit;
 
+    const entry = contactEntry.current;
     root.current.position.set(
-      (isMobile ? 1.2 : 2.8) + (isMobile ? 0 : pointer.current.x * 0.08) + heroTransition * 1.35 - contactReturn * (isMobile ? 0.35 : 0.65),
-      0.2 - progress.current * 7.5 + Math.sin(state.clock.elapsedTime * 0.55) * 0.12 + heroTransition * 2.3 - contactReturn * (isMobile ? 1.2 : 1.6),
-      -heroTransition * 2.2 + contactReturn * 0.6,
+      (isMobile ? 1.2 : 2.8) + (isMobile ? 0 : pointer.current.x * 0.08) + heroTransition * 1.35 + entry * (isMobile ? 1.8 : 2.6) - contactReturn * (isMobile ? 0.35 : 0.65),
+      0.2 - progress.current * 7.5 + Math.sin(state.clock.elapsedTime * 0.55) * 0.12 + heroTransition * 2.3 + entry * (isMobile ? 1.6 : 2.2) - contactReturn * (isMobile ? 1.2 : 1.6),
+      -heroTransition * 2.2 - entry * 1.2 + contactReturn * 0.6,
     );
     root.current.scale.setScalar(1 - heroTransition * 0.24);
     root.current.rotation.y = MathUtils.lerp(root.current.rotation.y, MathUtils.clamp(targetYaw, -rotationLimit, rotationLimit), 0.025);
@@ -722,6 +727,8 @@ function StarInstancing({
   reducedMotion: boolean;
 }) {
   const mesh = useRef<InstancedMesh>(null);
+  const expansionCycle = useRef(0);
+  const expanding = useRef(false);
   const { size } = useThree();
   const count = size.width < 700 ? 360 : 900;
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -735,29 +742,46 @@ function StarInstancing({
       })),
     [],
   );
+  const phases = useMemo(() => Float32Array.from({ length: 900 }, (_, index) => (index * 0.618034) % 1), []);
+
+  const writeStarMatrices = useCallback((expansion: number) => {
+    const instanced = mesh.current;
+    if (!instanced) return;
+    for (let index = 0; index < count; index += 1) {
+      const { x, y, z, scale } = positions[index];
+      const cycle = (phases[index] + expansionCycle.current) % 1;
+      const radial = 1 + expansion * cycle;
+      const visibility = expansion > 0 ? Math.sin(Math.PI * cycle) : 1;
+      dummy.position.set(x * radial, y * radial, z);
+      dummy.scale.setScalar(scale * visibility);
+      dummy.updateMatrix();
+      instanced.setMatrixAt(index, dummy.matrix);
+    }
+    instanced.instanceMatrix.needsUpdate = true;
+  }, [count, dummy, phases, positions]);
 
   useEffect(() => {
     if (!mesh.current) return;
-    positions.slice(0, count).forEach(({ x, y, z, scale }, index) => {
-      dummy.position.set(x, y, z);
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      mesh.current?.setMatrixAt(index, dummy.matrix);
-    });
     mesh.current.count = count;
-    mesh.current.instanceMatrix.needsUpdate = true;
-  }, [count, dummy, positions]);
+    mesh.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    writeStarMatrices(0);
+  }, [count, writeStarMatrices]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!mesh.current) return;
     const heroTransition = MathUtils.clamp(progress.current / heroEndProgress.current, 0, 1);
     const warp = reducedMotion ? 0 : Math.min(power3InOut(heroTransition * 2), power3InOut((1 - heroTransition) * 2));
-    const contactExpansion = reducedMotion
-      ? 0
-      : power3InOut(MathUtils.clamp(chapterScrollState.contact.progress, 0, 1)) * 0.12;
-    mesh.current.scale.x = 1 + contactExpansion;
-    mesh.current.scale.y = 1 + contactExpansion;
-    mesh.current.scale.z = 1 + velocity.current * 2.4 + warp * 2.5;
+    const contact = chapterScrollState.contact;
+    const contactEase = power3InOut(MathUtils.clamp(contact.progress, 0, 1));
+    if (contact.active && !reducedMotion) {
+      expansionCycle.current = (expansionCycle.current + delta * 0.018 * (1 + contactEase * 0.3)) % 1;
+      writeStarMatrices(0.22 * contactEase);
+      expanding.current = true;
+    } else if (expanding.current) {
+      expanding.current = false;
+      writeStarMatrices(0);
+    }
+    mesh.current.scale.set(1, 1, 1 + velocity.current * 2.4 + warp * 2.5 + contact.warp * 0.5);
   });
 
   return (
@@ -957,6 +981,46 @@ function PlanetRing({ size }: { size: number }) {
   );
 }
 
+function ContactBeacon({ isMobile }: { isMobile: boolean }) {
+  const root = useRef<Group>(null);
+  const uniforms = useMemo(() => ({
+    uColor: { value: new THREE.Color('#a5a2ff') },
+    uOpacity: { value: 0.4 },
+  }), []);
+  const position: [number, number, number] = isMobile ? [-1.6, -8.2, -8] : [-3.2, -8.4, -9];
+
+  useFrame(() => {
+    const group = root.current;
+    if (!group) return;
+    const active = chapterScrollState.contact.active;
+    group.visible = active;
+    if (!active) return;
+    const approach = power3InOut(MathUtils.clamp(chapterScrollState.contact.progress, 0, 1));
+    group.scale.setScalar(0.6 + approach * 0.4);
+    uniforms.uOpacity.value = 0.4 + approach * 0.6;
+  });
+
+  return (
+    <group ref={root} position={position} visible={false}>
+      <mesh>
+        <sphereGeometry args={[1.1, 48, 36]} />
+        <meshStandardMaterial color="#3b2a78" emissive="#5b43c9" emissiveIntensity={0.45} roughness={0.9} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[1.22, 48, 36]} />
+        <shaderMaterial
+          vertexShader={atmosphereVertexShader}
+          fragmentShader={atmosphereFragmentShader}
+          uniforms={uniforms}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function Scene({ reducedMotion }: { reducedMotion: boolean }) {
   const { progress, heroEndProgress } = useSceneProgress();
   const [loadedAssets, setLoadedAssets] = useState({
@@ -1066,6 +1130,7 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
       />
       <Stars radius={80} depth={45} count={reducedMotion || isMobile ? 250 : 700} factor={2.2} saturation={0.25} fade speed={reducedMotion ? 0 : 0.12} />
       <AboutConstellation isMobile={isMobile} reducedMotion={reducedMotion} />
+      {!reducedMotion && <ContactBeacon isMobile={isMobile} />}
       <SkillsGalaxyDust reducedMotion={reducedMotion} />
       <Suspense fallback={null}>
         {loadedAssets.about && <Moon reducedMotion={reducedMotion} />}
