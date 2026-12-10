@@ -15,8 +15,14 @@ export type ChapterLifecycle = {
 export const chapterScrollState = {
   about: { active: false, progress: 0 },
   skills: { active: false, progress: 0 },
-  contact: { active: false, progress: 0 },
+  contact: { active: false, progress: 0, waved: false, warped: false, revealed: false },
 };
+
+export function resetContactVisit() {
+  chapterScrollState.contact.waved = false;
+  chapterScrollState.contact.warped = false;
+  chapterScrollState.contact.revealed = false;
+}
 
 export type ChapterScrollSnapshot = {
   chapterIndex: number;
