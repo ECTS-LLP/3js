@@ -40,7 +40,7 @@ export const featuredProjects: Project[] = [
     result: 'Turns algorithm execution into approachable visual demonstrations.',
     stack: ['React', 'TypeScript', 'Tailwind CSS', 'Framer Motion'],
     demoUrl: 'https://visual-algorithm-lab.vercel.app/',
-    image: '/Algorithm-Visualizer.png',
+    image: '/Algorithm-Visualizer.webp',
   },
   {
     name: 'Skoolmate ERP',
@@ -50,7 +50,7 @@ export const featuredProjects: Project[] = [
     result: 'A single system for managing and tracking school resources.',
     stack: ['Next.js', 'PostgreSQL', 'Tailwind CSS'],
     demoUrl: 'https://skoolmate.vercel.app/',
-    image: '/ERPv1.jpg',
+    image: '/ERPv1.webp',
   },
 ];
 
@@ -63,7 +63,7 @@ export const moreProjects: Project[] = [
     result: 'A browser-based workflow for interactive randomization.',
     stack: ['Next.js', 'MongoDB', 'Tailwind CSS'],
     demoUrl: 'https://interactive-web-randomization-system.vercel.app/',
-    image: '/IWRSv1.png',
+    image: '/IWRSv1.webp',
   },
   {
     name: 'CommandPal',
@@ -73,7 +73,7 @@ export const moreProjects: Project[] = [
     result: 'A chat-style interface for exploring command suggestions.',
     stack: ['Next.js', 'TypeScript', 'Gemini API'],
     demoUrl: 'https://command-pal.vercel.app/',
-    image: '/commandpal.png',
+    image: '/commandpal.webp',
   },
   {
     name: 'Meddy Buddy',
@@ -83,7 +83,7 @@ export const moreProjects: Project[] = [
     result: 'Explores medicine alternatives using a data-driven workflow.',
     stack: ['Python', 'Streamlit', 'scikit-learn'],
     demoUrl: 'https://medi-buddy.streamlit.app/',
-    image: '/meddypuddy.png',
+    image: '/meddypuddy.webp',
   },
   {
     name: 'Movie Recommendation System',
@@ -93,7 +93,7 @@ export const moreProjects: Project[] = [
     result: 'Suggests movies based on user input and collaborative filtering.',
     stack: ['Python', 'Streamlit', 'SciPy'],
     demoUrl: 'https://arnavanand.streamlit.app/',
-    image: '/movie.png',
+    image: '/movie.webp',
   },
   {
     name: 'Text Analytics Tool',
@@ -103,7 +103,7 @@ export const moreProjects: Project[] = [
     result: 'Applies NLP and machine-learning techniques to text collections.',
     stack: ['Python', 'Streamlit', 'PyTorch'],
     codeUrl: 'https://github.com/Aarnavanand/text-analytics',
-    image: '/text-analytics.png',
+    image: '/text-analytics.webp',
   },
   {
     name: 'Image Classification',
@@ -113,6 +113,6 @@ export const moreProjects: Project[] = [
     result: 'Demonstrates an image classification workflow in PyTorch.',
     stack: ['Python', 'PyTorch', 'ClearML'],
     codeUrl: 'https://github.com/Aarnavanand/image-classification-ML',
-    image: '/imgclassification.png',
+    image: '/imgclassification.webp',
   },
 ];

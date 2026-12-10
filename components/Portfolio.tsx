@@ -180,6 +180,15 @@ export function Portfolio() {
     };
   }, [quickView]);
 
+  useEffect(() => {
+    function handleSpaceUnavailable() {
+      setCanUseSpaceView(false);
+      setQuickView(true);
+    }
+    window.addEventListener('portfolio:space-unavailable', handleSpaceUnavailable);
+    return () => window.removeEventListener('portfolio:space-unavailable', handleSpaceUnavailable);
+  }, []);
+
   function toggleView() {
     if (quickView && !canUseSpaceView) return;
     const nextQuickView = !quickView;

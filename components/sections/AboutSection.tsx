@@ -325,7 +325,7 @@ export function AboutSection({ quickView }: { quickView: boolean }) {
         </div>
         <figure className="profile-frame">
           <Image
-            src="/aarnav-anand.png"
+            src="/aarnav-anand.webp"
             alt="Aarnav Anand"
             width={560}
             height={640}

@@ -1109,10 +1109,16 @@ function Scene({ reducedMotion }: { reducedMotion: boolean }) {
   );
 }
 
+function handleContextLost(event: Event) {
+  event.preventDefault();
+  window.dispatchEvent(new Event('portfolio:space-unavailable'));
+}
+
 export default function SpaceScene() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [webglAvailable, setWebglAvailable] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
+  const [pageVisible, setPageVisible] = useState(true);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1137,15 +1143,26 @@ export default function SpaceScene() {
     };
   }, []);
 
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === 'visible');
+    updateVisibility();
+    document.addEventListener('visibilitychange', updateVisibility);
+    return () => document.removeEventListener('visibilitychange', updateVisibility);
+  }, []);
+
   if (!webglAvailable) return null;
 
   return (
     <Canvas
       camera={{ position: [0, 0, 10], fov: 48 }}
+      frameloop={pageVisible ? 'always' : 'never'}
       dpr={isMobile ? [1, 1.25] : [1, 1.65]}
       gl={{ alpha: true, antialias: false, powerPreference: 'low-power' }}
       fallback={<div className="space-fallback" />}
-      onCreated={({ gl }) => gl.setClearColor('#0b0b1a', 0)}
+      onCreated={({ gl }) => {
+        gl.setClearColor('#0b0b1a', 0);
+        gl.domElement.addEventListener('webglcontextlost', handleContextLost);
+      }}
     >
       <Scene reducedMotion={reducedMotion} />
     </Canvas>
